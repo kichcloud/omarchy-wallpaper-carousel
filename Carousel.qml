@@ -74,33 +74,17 @@ Item {
     root.opened = false
   }
 
-  function decodeRows(encoded) {
-    if (!encoded) return ""
-    try {
-      return Qt.atob(encoded)
-    } catch (e) {
-      return ""
-    }
-  }
-
   function parseOutput(text) {
-    var lines = String(text || "").split("\n")
-    var mainRows = ""
-    var branchRows = ""
-
-    for (var i = 0; i < lines.length; i++) {
-      var splitAt = lines[i].indexOf("\t")
-      if (splitAt < 0) continue
-      var key = lines[i].slice(0, splitAt)
-      var value = lines[i].slice(splitAt + 1)
-
-      if (key === "main") mainRows = decodeRows(value)
-      else if (key === "branch") branchRows = decodeRows(value)
-      else if (key === "selected") selectedPath = value
+    var data = {}
+    try {
+      data = JSON.parse(String(text || "")) || {}
+    } catch (e) {
+      data = {}
     }
 
-    mainImages = Model.loadRows(mainRows)
-    branchImages = Model.loadRows(branchRows)
+    mainImages = Model.loadRows(String(data.main || ""))
+    branchImages = Model.loadRows(String(data.branch || ""))
+    selectedPath = String(data.selected || "")
 
     // Land on the current wallpaper and, unless the caller picked a row,
     // open on the row that actually contains it.

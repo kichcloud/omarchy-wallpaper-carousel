@@ -1,11 +1,9 @@
 #!/bin/bash
 #
 # Collect both carousel rows for the plugin and hand them to QML.
-# Output is three/four tab-separated lines:
-#   branchDir\t<resolved folder>
-#   main\t<base64 rows for the stock wallpapers>
-#   branch\t<base64 rows for the custom folder>
-#   selected\t<current background path>   (optional)
+# Output is a single JSON object with the two row strings and the resolved
+# current background. JSON keeps tabs/newlines in paths unambiguous and lets
+# QML decode with JSON.parse instead of the deprecated Qt.atob().
 #
 # Rows use the same format as `omarchy-menu-images --print-rows`, so the shell's
 # thumbnail cache is shared with the stock picker. A third tab-separated column
@@ -86,9 +84,9 @@ branch_rows=$(omarchy-menu-images --print-rows "$branch_dir" 2>/dev/null || true
 main_rows=$(printf '%s' "$main_rows" | decorate_videos)
 branch_rows=$(printf '%s' "$branch_rows" | decorate_videos)
 
-printf 'branchDir\t%s\n' "$branch_dir"
-printf 'main\t%s\n' "$(printf '%s' "$main_rows" | base64 -w 0)"
-printf 'branch\t%s\n' "$(printf '%s' "$branch_rows" | base64 -w 0)"
-if [[ -n $selected ]]; then
-  printf 'selected\t%s\n' "$selected"
-fi
+jq -n \
+  --arg branchDir "$branch_dir" \
+  --arg main "$main_rows" \
+  --arg branch "$branch_rows" \
+  --arg selected "$selected" \
+  '{branchDir: $branchDir, main: $main, branch: $branch, selected: $selected}'

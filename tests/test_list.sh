@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for bin/list.sh: output shape, ~ expansion, env override, video badges.
+# Tests for bin/list.sh: JSON shape, ~ expansion, env override, video badges.
 
 set -euo pipefail
 
@@ -42,20 +42,17 @@ run_list() {
   HOME="$home" PATH="$stubs:$PATH" bash "$plugin/bin/list.sh"
 }
 
-field() {
-  printf '%s\n' "$1" | awk -F '\t' -v key="$2" '$1 == key { print $2; exit }'
-}
-
 output=$(run_list)
+jq -e . >/dev/null <<<"$output" || { echo "FAIL: output is not JSON" >&2; exit 1; }
 
-[[ $(field "$output" branchDir) == "$home/Pictures/Wallpapers" ]] || {
-  echo "FAIL: ~ was not expanded: $(field "$output" branchDir)" >&2
+[[ $(jq -r .branchDir <<<"$output") == "$home/Pictures/Wallpapers" ]] || {
+  echo "FAIL: ~ was not expanded: $(jq -r .branchDir <<<"$output")" >&2
   exit 1
 }
 
-main_rows=$(field "$output" main | base64 -d)
-branch_rows=$(field "$output" branch | base64 -d)
-selected=$(field "$output" selected)
+main_rows=$(jq -r .main <<<"$output")
+branch_rows=$(jq -r .branch <<<"$output")
+selected=$(jq -r .selected <<<"$output")
 
 [[ $main_rows == $'/tmp/stock/01-a.jpg\t/tmp/thumb/a.jpg' ]] || {
   echo "FAIL: main rows" >&2
@@ -78,10 +75,11 @@ if printf '%s\n' "$branch_rows" | grep -q $'/tmp/thumb/b.jpg\t'; then
   exit 1
 fi
 
-# Empty branch folder still produces a well-formed empty branch field.
+# Empty branch folder still produces a well-formed empty field.
 STUB_BRANCH_ROWS=''
 output=$(run_list)
-[[ -z $(field "$output" branch) ]] || {
+jq -e . >/dev/null <<<"$output" || { echo "FAIL: empty branch folder JSON" >&2; exit 1; }
+[[ -z $(jq -r .branch <<<"$output") ]] || {
   echo "FAIL: empty branch folder" >&2
   exit 1
 }
@@ -89,7 +87,7 @@ output=$(run_list)
 # An explicit environment override wins over config.json.
 output=$(HOME="$home" PATH="$stubs:$PATH" \
   OMARCHY_WALLPAPER_BRANCH_DIR=/custom/art bash "$plugin/bin/list.sh")
-[[ $(field "$output" branchDir) == /custom/art ]] || {
+[[ $(jq -r .branchDir <<<"$output") == /custom/art ]] || {
   echo "FAIL: env override" >&2
   exit 1
 }
@@ -99,8 +97,8 @@ output=$(HOME="$home" PATH="$stubs:$PATH" \
 linked="$home/.local/state/omarchy/current/theme/backgrounds/linked.png"
 ln -s "$home/Pictures/Wallpapers/clip.mp4" "$linked"
 output=$(run_list)
-[[ $(field "$output" selected) == "$linked" ]] || {
-  echo "FAIL: symlink resolution: $(field "$output" selected)" >&2
+[[ $(jq -r .selected <<<"$output") == "$linked" ]] || {
+  echo "FAIL: symlink resolution: $(jq -r .selected <<<"$output")" >&2
   exit 1
 }
 rm -f "$linked"
