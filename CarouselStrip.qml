@@ -11,18 +11,20 @@ Item {
   required property var images
   required property int selectedIndex
   required property bool active
-  required property real mainWidth
-  required property real mainHeight
-  required property real sideWidth
-  required property real sideHeight
-  required property int spacing
-  required property int skew
+  // Stock picker geometry; both rows always use the same values.
+  property real mainWidth: 768
+  property real mainHeight: 475
+  property real sideWidth: 108
+  property real sideHeight: 432
+  property int spacing: -30
+  property int skew: 28
   required property color dimColor
   required property color foreground
   required property color selectedBorder
   required property color unselectedBorder
   required property string emptyText
   required property string videoFormat
+  property int previewRadius: 4
 
   signal cardClicked(int index, bool alreadySelected)
 
@@ -46,7 +48,7 @@ Item {
     }
 
     Repeater {
-      model: Model.windowAround(strip.images, strip.selectedIndex, 4)
+      model: Model.windowAround(strip.images, strip.selectedIndex, strip.previewRadius)
 
       delegate: Item {
         id: item

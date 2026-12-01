@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 import "Model.js" as Model
 
 // Wallpaper picker with two rows: the stock backgrounds below and an upward
@@ -215,6 +216,10 @@ Item {
       readonly property real centeredY: (parent.height - stripHeight) / 2
       readonly property real branchIdleY: centeredY - stripHeight - gap
       readonly property real mainIdleY: centeredY + stripHeight + gap
+      // Same formula as the stock picker (ImagePicker.qml:66): render only
+      // what fits on this display, plus one prefetch slice per side.
+      readonly property int previewRadius: Math.max(1, Math.min(16,
+        Math.ceil((panel.width - 768) / (2 * (108 - 30))) + 1))
 
       Behavior on opacity { NumberAnimation { duration: 120 } }
 
@@ -262,63 +267,37 @@ Item {
         Component.onCompleted: forceActiveFocus()
       }
 
-      CarouselStrip {
-        id: branchStrip
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.activeRow === 0 ? card.centeredY : card.branchIdleY
-        width: parent.width - 80
-        height: card.stripHeight
-        z: root.activeRow === 0 ? 2 : 1
-        images: root.branchImages
-        selectedIndex: root.branchIndex
-        active: root.activeRow === 0
-        mainWidth: 768
-        mainHeight: 475
-        sideWidth: 108
-        sideHeight: 432
-        spacing: -30
-        skew: 28
-        dimColor: root.dimColor
-        foreground: root.foreground
-        selectedBorder: root.selectedBorder
-        unselectedBorder: root.unselectedBorder
-        emptyText: strings.t("emptyBranch")
-        videoFormat: strings.t("video")
+      // Row 0 is the branch, row 1 is the stock carousel. Both delegates read
+      // their mutable state from root bindings, so a Repeater stays reactive.
+      Repeater {
+        model: [0, 1]
 
-        onCardClicked: function(index, alreadySelected) {
-          root.setActiveRow(0)
-          if (alreadySelected) root.applySelected()
-          else root.branchIndex = index
-        }
-      }
+        CarouselStrip {
+          readonly property int stripRow: modelData
 
-      CarouselStrip {
-        id: mainStrip
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.activeRow === 1 ? card.centeredY : card.mainIdleY
-        width: parent.width - 80
-        height: card.stripHeight
-        z: root.activeRow === 1 ? 2 : 1
-        images: root.mainImages
-        selectedIndex: root.mainIndex
-        active: root.activeRow === 1
-        mainWidth: 768
-        mainHeight: 475
-        sideWidth: 108
-        sideHeight: 432
-        spacing: -30
-        skew: 28
-        dimColor: root.dimColor
-        foreground: root.foreground
-        selectedBorder: root.selectedBorder
-        unselectedBorder: root.unselectedBorder
-        emptyText: strings.t("emptyStock")
-        videoFormat: strings.t("video")
+          anchors.horizontalCenter: parent.horizontalCenter
+          y: stripRow === root.activeRow ? card.centeredY
+                                         : (stripRow === 0 ? card.branchIdleY : card.mainIdleY)
+          width: parent.width - 80
+          height: card.stripHeight
+          z: stripRow === root.activeRow ? 2 : 1
+          images: stripRow === 0 ? root.branchImages : root.mainImages
+          selectedIndex: stripRow === 0 ? root.branchIndex : root.mainIndex
+          active: stripRow === root.activeRow
+          dimColor: root.dimColor
+          foreground: root.foreground
+          selectedBorder: root.selectedBorder
+          unselectedBorder: root.unselectedBorder
+          emptyText: stripRow === 0 ? strings.t("emptyBranch") : strings.t("emptyStock")
+          videoFormat: strings.t("video")
+          previewRadius: card.previewRadius
 
-        onCardClicked: function(index, alreadySelected) {
-          root.setActiveRow(1)
-          if (alreadySelected) root.applySelected()
-          else root.mainIndex = index
+          onCardClicked: function(index, alreadySelected) {
+            root.setActiveRow(stripRow)
+            if (alreadySelected) root.applySelected()
+            else if (stripRow === 0) root.branchIndex = index
+            else root.mainIndex = index
+          }
         }
       }
 
