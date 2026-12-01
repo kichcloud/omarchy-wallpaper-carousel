@@ -19,6 +19,16 @@ fail() {
 
 command -v jq >/dev/null || fail "jq is required"
 command -v python3 >/dev/null || fail "python3 is required"
+command -v omarchy-shell >/dev/null || fail "omarchy-shell is required"
+command -v omarchy-plugin-list >/dev/null || fail "omarchy-plugin-list is required"
+command -v omarchy-plugin-enable >/dev/null || fail "omarchy-plugin-enable is required"
+command -v omarchy-menu-images >/dev/null || fail "omarchy-menu-images is required"
+command -v omarchy-theme-bg-set >/dev/null || fail "omarchy-theme-bg-set is required"
+
+# These are internal Omarchy interfaces. Fail loudly on a version that changed
+# them instead of installing a picker that silently shows no wallpapers.
+omarchy-menu-images --help 2>&1 | grep -q -- '--print-rows' ||
+  fail "omarchy-menu-images has no --print-rows; this Omarchy version is unsupported"
 
 # Stage a clean copy first, then swap it in. A user-edited branch folder is
 # kept across reinstalls.

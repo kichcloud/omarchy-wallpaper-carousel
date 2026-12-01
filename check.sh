@@ -5,6 +5,13 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+for tool in omarchy-plugin-validate omarchy-menu-images omarchy-theme-bg-set; do
+  command -v "$tool" >/dev/null || { echo "check.sh: $tool is required" >&2; exit 1; }
+done
+omarchy-menu-images --help 2>&1 | grep -q -- '--print-rows' || {
+  echo "check.sh: omarchy-menu-images has no --print-rows" >&2; exit 1
+}
+
 omarchy-plugin-validate "$here"
 bash -n "$here/bin/list.sh"
 python3 -m py_compile "$here/bin/patch_menu.py"
