@@ -94,4 +94,15 @@ output=$(HOME="$home" PATH="$stubs:$PATH" \
   exit 1
 }
 
+# A symlinked entry in a main dir wins over the real file in the branch dir,
+# matching the stock picker's -samefile resolution.
+linked="$home/.local/state/omarchy/current/theme/backgrounds/linked.png"
+ln -s "$home/Pictures/Wallpapers/clip.mp4" "$linked"
+output=$(run_list)
+[[ $(field "$output" selected) == "$linked" ]] || {
+  echo "FAIL: symlink resolution: $(field "$output" selected)" >&2
+  exit 1
+}
+rm -f "$linked"
+
 echo "test_list.sh: ok"

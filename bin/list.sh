@@ -41,7 +41,7 @@ decorate_videos() {
   done
 }
 
-home=${HOME:-/home/kich}
+home=${HOME:?HOME is required}
 plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 config_file="$plugin_dir/config.json"
 
@@ -59,7 +59,26 @@ if [[ -n $theme_name ]]; then
   main_dirs+=("$home/.config/omarchy/backgrounds/$theme_name")
 fi
 
-selected=$(readlink -f "$home/.local/state/omarchy/current/background" 2>/dev/null || true)
+# Resolve the current wallpaper the same way omarchy-menu-images does with
+# --selected: find the *listed* path, which may be a symlink to the real file.
+# Comparing a realpath against row paths breaks when a backgrounds directory
+# itself is a symlink (e.g. to the user's wallpaper folder).
+selected_real=$(readlink -f "$home/.local/state/omarchy/current/background" 2>/dev/null || true)
+selected=""
+if [[ -n $selected_real ]]; then
+  for dir in "${main_dirs[@]}" "$branch_dir"; do
+    [[ -d $dir ]] || continue
+    if [[ -f $selected_real && ${selected_real%/*} == "$dir" ]]; then
+      selected=$selected_real
+      break
+    fi
+    candidate=$(find -L "$dir" -maxdepth 1 -type f -samefile "$selected_real" -print -quit 2>/dev/null || true)
+    if [[ -n $candidate ]]; then
+      selected=$candidate
+      break
+    fi
+  done
+fi
 
 main_rows=$(omarchy-menu-images --print-rows "${main_dirs[@]}" 2>/dev/null || true)
 branch_rows=$(omarchy-menu-images --print-rows "$branch_dir" 2>/dev/null || true)

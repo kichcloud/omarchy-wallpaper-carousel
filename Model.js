@@ -22,10 +22,14 @@ function loadRows(rows) {
     if (!line) continue
     var columns = line.split("\t")
     var path = columns[0]
-    if (!path || seen[path]) continue
-    seen[path] = true
+    if (!path) continue
 
+    // Like the stock picker: a custom theme dir shadows a stock dir with the
+    // same file name, so show one card, not two identical ones.
     var fileName = path.split("/").pop()
+    if (seen[fileName]) continue
+    seen[fileName] = true
+
     images.push({
       filePath: path,
       fileName: fileName,

@@ -117,8 +117,16 @@ Item {
     branchIndex = branchMatch >= 0 ? branchMatch : 0
     mainIndex = mainMatch >= 0 ? mainMatch : 0
 
-    if (requestedBranch === null)
+    if (requestedBranch === null) {
       activeRow = branchMatch >= 0 && mainMatch < 0 ? 0 : 1
+    } else {
+      // An explicitly requested but empty row should not strand the user:
+      // fall back to the other one only when it actually has wallpapers.
+      var forced = requestedBranch === true ? 0 : 1
+      var forcedEmpty = forced === 0 ? branchImages.length === 0 : mainImages.length === 0
+      var otherEmpty = forced === 0 ? mainImages.length === 0 : branchImages.length === 0
+      if (forcedEmpty && !otherEmpty) activeRow = 1 - forced
+    }
 
     rowsReady = true
     Qt.callLater(function() { focusProxy.forceActiveFocus() })

@@ -17,5 +17,10 @@ bash -n "$here/bin/list.sh"
 python3 -m py_compile "$here/bin/patch_menu.py"
 "$here/tests/test_list.sh"
 python3 -m unittest discover -s "$here/tests" -p 'test_*.py' -v
+if command -v node >/dev/null; then
+  node "$here/tests/test_model.js"
+else
+  echo "check.sh: node not found, skipping Model.js tests"
+fi
 
 echo "check.sh: all checks passed"
