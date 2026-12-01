@@ -113,15 +113,11 @@ Item {
     if (payload) {
       try { args = JSON.parse(payload) || {} } catch (e) { args = {} }
     }
-    // An explicit folder from the caller is forwarded as an environment
-    // override for this listing only.
-    if (args.branchDir) {
-      loader.command = ["bash", "-c",
-        "OMARCHY_WALLPAPER_BRANCH_DIR=" + Util.shellQuote(String(args.branchDir)) +
-        " bash " + Util.shellQuote(pluginDir + "/bin/list.sh")]
-    } else {
-      loader.command = ["bash", pluginDir + "/bin/list.sh"]
-    }
+    // An explicit folder from the caller goes straight through argv: no shell
+    // interpolation, no quoting to get wrong.
+    loader.command = args.branchDir
+      ? ["bash", pluginDir + "/bin/list.sh", String(args.branchDir)]
+      : ["bash", pluginDir + "/bin/list.sh"]
     if (args.branch === true) {
       requestedBranch = true
       activeRow = 0

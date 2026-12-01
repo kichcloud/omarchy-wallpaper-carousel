@@ -92,6 +92,27 @@ output=$(HOME="$home" PATH="$stubs:$PATH" \
   exit 1
 }
 
+# A positional argument (the summon payload) wins over the environment.
+output=$(HOME="$home" PATH="$stubs:$PATH" OMARCHY_WALLPAPER_BRANCH_DIR=/env \
+  bash "$plugin/bin/list.sh" /arg)
+[[ $(jq -r .branchDir <<<"$output") == /arg ]] || {
+  echo "FAIL: payload override" >&2
+  exit 1
+}
+
+# Shell metacharacters in the payload stay literal: no shell is involved.
+rm -f /tmp/opencode/pwned
+malicious='/tmp/$(touch /tmp/opencode/pwned) `id`'
+output=$(HOME="$home" PATH="$stubs:$PATH" bash "$plugin/bin/list.sh" "$malicious")
+[[ $(jq -r .branchDir <<<"$output") == "$malicious" ]] || {
+  echo "FAIL: payload quoting" >&2
+  exit 1
+}
+[[ ! -e /tmp/opencode/pwned ]] || {
+  echo "FAIL: payload executed a command" >&2
+  exit 1
+}
+
 # A symlinked entry in a main dir wins over the real file in the branch dir,
 # matching the stock picker's -samefile resolution.
 linked="$home/.local/state/omarchy/current/theme/backgrounds/linked.png"

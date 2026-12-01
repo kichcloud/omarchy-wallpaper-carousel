@@ -43,7 +43,8 @@ home=${HOME:?HOME is required}
 plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 config_file="$plugin_dir/config.json"
 
-branch_dir=${OMARCHY_WALLPAPER_BRANCH_DIR:-}
+# Payload argument wins over the environment override, which wins over config.
+branch_dir=${1:-${OMARCHY_WALLPAPER_BRANCH_DIR:-}}
 if [[ -z $branch_dir && -f $config_file ]] && command -v jq >/dev/null 2>&1; then
   branch_dir=$(jq -r '.branchDir // empty' "$config_file" 2>/dev/null || true)
 fi
