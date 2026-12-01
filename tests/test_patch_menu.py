@@ -11,11 +11,12 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "bin" / "patch_menu.py"
+BACKUP_NAME = ".omarchy-menu.jsonc.wallpaper-carousel.bak"
 
 
 def parse_jsonc(text):
-    lines = [line for line in text.splitlines() if not re.match(r"^\s*//", line)]
-    without_comments = "\n".join(lines)
+    without_comments = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    without_comments = re.sub(r"//[^\n]*", "", without_comments)
     return json.loads(re.sub(r",\s*([}\]])", r"\1", without_comments))
 
 
@@ -27,46 +28,117 @@ class PatchMenuTest(unittest.TestCase):
             env=env, check=True, capture_output=True, text=True,
         )
 
+    def setup_menu(self, original):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = pathlib.Path(temp.name)
+        extensions = home / ".config/omarchy/extensions"
+        extensions.mkdir(parents=True)
+        menu = extensions / "omarchy-menu.jsonc"
+        menu.write_text(original)
+        return home, menu
+
+    def assert_patched(self, menu):
+        data = parse_jsonc(menu.read_text())
+        self.assertIn("appearance.background", data)
+        self.assertEqual(data["appearance.background"]["label"], "Фон")
+        self.assertIn("summon kich.wallpaper-carousel", data["appearance.background"]["action"])
+        self.assertEqual(data["appearance.background"]["aliases"], ["background", "wallpaper"])
+        return data
+
     def test_insert_idempotent_and_restore(self):
-        with tempfile.TemporaryDirectory() as temp:
-            home = pathlib.Path(temp)
-            extensions = home / ".config/omarchy/extensions"
-            extensions.mkdir(parents=True)
-            menu = extensions / "omarchy-menu.jsonc"
-            original = '{\n  // keep this comment\n  "about": {"action":"x"}\n}\n'
-            menu.write_text(original)
+        original = '{\n  // keep this comment\n  "about": {"action":"x"}\n}\n'
+        home, menu = self.setup_menu(original)
 
-            self.run_script(home, "install")
-            first = menu.read_text()
-            data = parse_jsonc(first)
-            self.assertIn("appearance.background", data)
-            self.assertEqual(data["about"]["action"], "x")
-            self.assertIn("summon kich.wallpaper-carousel", data["appearance.background"]["action"])
+        self.run_script(home, "install")
+        first = menu.read_text()
+        data = self.assert_patched(menu)
+        self.assertEqual(data["about"]["action"], "x")
+        self.assertEqual(parse_jsonc(first)["about"]["action"], "x")
 
-            self.run_script(home, "install")
-            self.assertEqual(menu.read_text(), first, "install must be idempotent")
+        self.run_script(home, "install")
+        self.assertEqual(menu.read_text(), first, "install must be idempotent")
 
-            self.run_script(home, "uninstall")
-            self.assertEqual(menu.read_text(), original, "uninstall must restore the backup")
-            self.assertFalse((extensions / ".omarchy-menu.jsonc.wallpaper-carousel.bak").exists())
+        self.run_script(home, "uninstall")
+        self.assertEqual(menu.read_text(), original, "uninstall must restore the original")
+        self.assertFalse((menu.parent / BACKUP_NAME).exists())
 
     def test_replace_existing_entry(self):
-        with tempfile.TemporaryDirectory() as temp:
-            home = pathlib.Path(temp)
-            extensions = home / ".config/omarchy/extensions"
-            extensions.mkdir(parents=True)
-            menu = extensions / "omarchy-menu.jsonc"
-            original = ('{\n  "appearance.background": {"action":"old"},\n'
-                        '  "about": {"action":"x"}\n}\n')
-            menu.write_text(original)
+        original = ('{\n  "appearance.background": {"action":"old"},\n'
+                    '  "about": {"action":"x"}\n}\n')
+        home, menu = self.setup_menu(original)
 
-            self.run_script(home, "install")
-            data = parse_jsonc(menu.read_text())
-            self.assertNotEqual(data["appearance.background"]["action"], "old")
-            self.assertEqual(data["about"]["action"], "x")
+        self.run_script(home, "install")
+        data = self.assert_patched(menu)
+        self.assertNotEqual(data["appearance.background"]["action"], "old")
+        self.assertEqual(data["about"]["action"], "x")
 
-            self.run_script(home, "uninstall")
-            self.assertEqual(menu.read_text(), original)
+        self.run_script(home, "uninstall")
+        self.assertEqual(menu.read_text(), original)
+
+    def test_multiline_entry_with_nested_braces(self):
+        original = (
+            '{\n'
+            '  "appearance.background": {\n'
+            '    "icon":"x", // trailing comment\n'
+            '    "label":"Background",\n'
+            '    "aliases":["a","b"],\n'
+            '    "action":"old { with brace } and \\"quote\\""\n'
+            '  },\n'
+            '  "about": {"action":"y"}\n'
+            '}\n'
+        )
+        home, menu = self.setup_menu(original)
+
+        self.run_script(home, "install")
+        data = self.assert_patched(menu)
+        self.assertEqual(data["about"]["action"], "y")
+        self.assertEqual(parse_jsonc(menu.read_text())["about"]["action"], "y")
+
+        self.run_script(home, "uninstall")
+        self.assertEqual(menu.read_text(), original)
+
+    def test_entry_last_without_trailing_comma(self):
+        original = '{\n  "about": {"action":"x"},\n  "appearance.background": {"action":"old"}\n}\n'
+        home, menu = self.setup_menu(original)
+
+        self.run_script(home, "install")
+        self.assert_patched(menu)
+        self.run_script(home, "install")
+        self.assert_patched(menu)
+        self.run_script(home, "uninstall")
+        self.assertEqual(menu.read_text(), original)
+
+    def test_uninstall_preserves_user_edits(self):
+        original = '{\n  "about": {"action":"x"}\n}\n'
+        home, menu = self.setup_menu(original)
+
+        self.run_script(home, "install")
+        # A user adds their own row while the plugin is installed.
+        text = menu.read_text()
+        menu.write_text(text.replace('  "about"', '  "personal.notes": {"action":"note"},\n  "about"'))
+
+        self.run_script(home, "uninstall")
+        data = parse_jsonc(menu.read_text())
+        self.assertNotIn("appearance.background", data)
+        self.assertEqual(data["personal.notes"]["action"], "note")
+        self.assertEqual(data["about"]["action"], "x")
+
+    def test_no_original_menu_file(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = pathlib.Path(temp.name)
+        extensions = home / ".config/omarchy/extensions"
+        extensions.mkdir(parents=True)
+        menu = extensions / "omarchy-menu.jsonc"
+
+        self.run_script(home, "install")
+        self.assertTrue(menu.exists())
+        self.assert_patched(menu)
+
+        self.run_script(home, "uninstall")
+        self.assertFalse(menu.exists(), "uninstall must restore the absent file")
+        self.assertFalse((extensions / BACKUP_NAME).exists())
 
 
 if __name__ == "__main__":
