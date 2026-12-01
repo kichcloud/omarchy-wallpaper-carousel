@@ -19,7 +19,7 @@ import stat
 import sys
 import tempfile
 
-ID = "kich.wallpaper-carousel"
+ID = "io.github.kichcloud.wallpaper-carousel"
 HOME = pathlib.Path.home()
 MENU = HOME / ".config/omarchy/extensions/omarchy-menu.jsonc"
 BACKUP = MENU.with_name(".omarchy-menu.jsonc.wallpaper-carousel.bak")

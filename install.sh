@@ -7,7 +7,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-id=kich.wallpaper-carousel
+id=io.github.kichcloud.wallpaper-carousel
 plugins_dir="$HOME/.config/omarchy/plugins"
 target="$plugins_dir/$id"
 backup_config=""

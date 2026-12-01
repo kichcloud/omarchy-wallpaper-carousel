@@ -36,7 +36,7 @@ The installer first checks that this Omarchy exposes the interfaces the plugin n
 incompatible version it fails with a clear message instead of installing a picker that
 silently shows no wallpapers.
 
-It then copies the plugin into `~/.config/omarchy/plugins/kich.wallpaper-carousel`,
+It then copies the plugin into `~/.config/omarchy/plugins/io.github.kichcloud.wallpaper-carousel`,
 enables it, and replaces the `appearance.background` menu action in
 `~/.config/omarchy/extensions/omarchy-menu.jsonc`. The menu entry's label is intentionally
 not overridden, so it stays localized. A backup of that file is kept alongside it;
@@ -56,7 +56,7 @@ plugin and removes the installed copy:
 ./uninstall.sh
 ```
 
-Omarchy's generic command is `omarchy plugin remove kich.wallpaper-carousel`
+Omarchy's generic command is `omarchy plugin remove io.github.kichcloud.wallpaper-carousel`
 (add `--yes` to skip the confirmation). It only moves the plugin folder to a timestamped
 backup and **does not restore the menu entry**, so run the bundled uninstaller first
 unless you know the menu patch was never applied.
@@ -85,8 +85,8 @@ Edit `config.json` in the installed plugin folder (it is preserved on reinstall)
 ## Direct invocation
 
 ```bash
-omarchy-shell shell summon kich.wallpaper-carousel '{}'
-omarchy-shell shell summon kich.wallpaper-carousel '{"branch":true,"branchDir":"/path"}'
+omarchy-shell shell summon io.github.kichcloud.wallpaper-carousel '{}'
+omarchy-shell shell summon io.github.kichcloud.wallpaper-carousel '{"branch":true,"branchDir":"/path"}'
 ```
 
 `branch` forces a row; omit it to follow the current wallpaper. An explicitly forced
