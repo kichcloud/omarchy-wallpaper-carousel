@@ -4,7 +4,6 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 import "Model.js" as Model
 
 // Wallpaper picker with two rows: the stock backgrounds below and an upward
@@ -15,9 +14,7 @@ Item {
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
-  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   // Injected by the shell's plugin loader.
-  property var shell: null
   property var manifest: null
 
   readonly property string pluginDir: {
@@ -28,11 +25,8 @@ Item {
     if (here.endsWith("/")) here = here.slice(0, -1)
     return decodeURIComponent(here)
   }
-  readonly property string home: Quickshell.env("HOME") || ""
-
   property bool opened: false
   property bool rowsReady: false
-  property string branchDir: ""
   property var branchImages: []
   property var mainImages: []
   property int activeRow: 1
@@ -92,7 +86,6 @@ Item {
     var lines = String(text || "").split("\n")
     var mainRows = ""
     var branchRows = ""
-    var dir = ""
 
     for (var i = 0; i < lines.length; i++) {
       var splitAt = lines[i].indexOf("\t")
@@ -100,13 +93,11 @@ Item {
       var key = lines[i].slice(0, splitAt)
       var value = lines[i].slice(splitAt + 1)
 
-      if (key === "branchDir") dir = value
-      else if (key === "main") mainRows = decodeRows(value)
+      if (key === "main") mainRows = decodeRows(value)
       else if (key === "branch") branchRows = decodeRows(value)
       else if (key === "selected") selectedPath = value
     }
 
-    branchDir = dir || (home + "/Pictures/Wallpapers")
     mainImages = Model.loadRows(mainRows)
     branchImages = Model.loadRows(branchRows)
 
@@ -130,11 +121,6 @@ Item {
 
     rowsReady = true
     Qt.callLater(function() { focusProxy.forceActiveFocus() })
-  }
-
-  function reload() {
-    rowsReady = false
-    loader.running = true
   }
 
   function open(payload) {
@@ -292,7 +278,6 @@ Item {
         sideHeight: 432
         spacing: -30
         skew: 28
-        row: 0
         dimColor: root.dimColor
         foreground: root.foreground
         selectedBorder: root.selectedBorder
@@ -323,7 +308,6 @@ Item {
         sideHeight: 432
         spacing: -30
         skew: 28
-        row: 1
         dimColor: root.dimColor
         foreground: root.foreground
         selectedBorder: root.selectedBorder

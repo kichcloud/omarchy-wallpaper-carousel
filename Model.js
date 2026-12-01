@@ -32,7 +32,6 @@ function loadRows(rows) {
 
     images.push({
       filePath: path,
-      fileName: fileName,
       label: labelForPath(path),
       thumbnailPath: columns[1] || path,
       isVideo: /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(path),
@@ -71,7 +70,6 @@ function windowAround(images, index, radius) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    nameForPath: nameForPath,
     labelForPath: labelForPath,
     loadRows: loadRows,
     indexForPath: indexForPath,

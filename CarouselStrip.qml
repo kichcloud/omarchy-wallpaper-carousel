@@ -17,7 +17,6 @@ Item {
   required property real sideHeight
   required property int spacing
   required property int skew
-  required property int row
   required property color dimColor
   required property color foreground
   required property color selectedBorder
