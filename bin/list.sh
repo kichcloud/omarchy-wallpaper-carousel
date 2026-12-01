@@ -12,34 +12,63 @@
 set -uo pipefail
 
 # Append "▶ M:SS" to video rows so the carousel can show a duration badge.
+# A path+mtime+size cache avoids re-probing every video on every open.
 decorate_videos() {
-  local line path seconds duration
+  local line path stamp key seconds duration dirty=0 cached_key
+  local -A cached=()
+
+  if [[ -f $duration_cache ]]; then
+    while IFS=$'\t' read -r cached_key cached_stamp cached_duration; do
+      [[ -n $cached_key ]] && cached["$cached_key|$cached_stamp"]=$cached_duration
+    done < "$duration_cache"
+  fi
 
   while IFS= read -r line || [[ -n $line ]]; do
     [[ -n $line ]] || continue
     path=${line%%$'\t'*}
 
     if [[ ${path,,} =~ \.(mp4|m4v|mov|webm|mkv|avi)$ ]]; then
-      seconds=$(ffprobe -v error -show_entries format=duration \
-        -of default=nw=1:nk=1 "$path" 2>/dev/null || true)
-      if [[ -n $seconds && $seconds != N/A ]]; then
-        duration=$(awk -v s="$seconds" 'BEGIN {
-          t = int(s + 0.5)
-          h = int(t / 3600); m = int((t % 3600) / 60); sec = t % 60
-          if (h > 0) printf "%d:%02d:%02d", h, m, sec
-          else printf "%d:%02d", m, sec
-        }')
-      else
-        duration="?"
+      stamp=$(stat -Lc '%Y:%s' "$path" 2>/dev/null || true)
+      key="$path|$stamp"
+      duration=${cached[$key]:-}
+      if [[ -z $duration ]]; then
+        seconds=$(ffprobe -v error -show_entries format=duration \
+          -of default=nw=1:nk=1 "$path" 2>/dev/null || true)
+        if [[ -n $seconds && $seconds != N/A ]]; then
+          duration=$(awk -v s="$seconds" 'BEGIN {
+            t = int(s + 0.5)
+            h = int(t / 3600); m = int((t % 3600) / 60); sec = t % 60
+            if (h > 0) printf "%d:%02d:%02d", h, m, sec
+            else printf "%d:%02d", m, sec
+          }')
+        else
+          duration="?"
+        fi
+        cached["$key"]=$duration
+        dirty=1
       fi
       printf '%s\t%s\n' "$line" "$duration"
     else
       printf '%s\n' "$line"
     fi
   done
+
+  if (( dirty )); then
+    mkdir -p "$cache_dir"
+    local tmp_cache
+    tmp_cache=$(mktemp "$duration_cache.XXXXXX")
+    for key in "${!cached[@]}"; do
+      # Drop entries for files that no longer exist; keep the other row's.
+      [[ -e ${key%|*} ]] || continue
+      printf '%s\t%s\t%s\n' "${key%|*}" "${key##*|}" "${cached[$key]}"
+    done > "$tmp_cache"
+    mv -f "$tmp_cache" "$duration_cache"
+  fi
 }
 
 home=${HOME:?HOME is required}
+cache_dir=${XDG_CACHE_HOME:-$home/.cache}/omarchy-wallpaper-carousel
+duration_cache="$cache_dir/durations.tsv"
 plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 config_file="$plugin_dir/config.json"
 

@@ -12,7 +12,9 @@ plugin="$tmp/plugin"
 stubs="$tmp/stubs"
 mkdir -p "$home/.local/state/omarchy/current/theme/backgrounds" \
          "$home/.config/omarchy/backgrounds/theme" \
-         "$home/Pictures/Wallpapers" "$plugin/bin" "$stubs"
+         "$home/Pictures/Wallpapers" "$plugin/bin" "$stubs" "$tmp/cache"
+export FFPROBE_COUNT="$tmp/ffprobe.count"
+: > "$FFPROBE_COUNT"
 
 printf 'theme\n' > "$home/.local/state/omarchy/current/theme.name"
 : > "$home/Pictures/Wallpapers/clip.mp4"
@@ -31,15 +33,17 @@ STUB
 
 cat > "$stubs/ffprobe" <<'STUB'
 #!/bin/bash
+printf 'probe\n' >> "$FFPROBE_COUNT"
 printf '91.5\n'
 STUB
 chmod 755 "$stubs/omarchy-menu-images" "$stubs/ffprobe"
 
 export STUB_MAIN_ROWS=$'/tmp/stock/01-a.jpg\t/tmp/thumb/a.jpg'
-export STUB_BRANCH_ROWS=$'/home/kich/Pictures/Wallpapers/clip.mp4\t/tmp/thumb/clip.jpg\n/home/kich/Pictures/Wallpapers/01-b.png\t/tmp/thumb/b.jpg'
+export STUB_BRANCH_ROWS="$home/Pictures/Wallpapers/clip.mp4"$'\t'"/tmp/thumb/clip.jpg"$'\n'"$home/Pictures/Wallpapers/01-b.png"$'\t'"/tmp/thumb/b.jpg"
+original_branch_rows=$STUB_BRANCH_ROWS
 
 run_list() {
-  HOME="$home" PATH="$stubs:$PATH" bash "$plugin/bin/list.sh"
+  HOME="$home" XDG_CACHE_HOME="$tmp/cache" PATH="$stubs:$PATH" bash "$plugin/bin/list.sh"
 }
 
 output=$(run_list)
@@ -85,7 +89,7 @@ jq -e . >/dev/null <<<"$output" || { echo "FAIL: empty branch folder JSON" >&2; 
 }
 
 # An explicit environment override wins over config.json.
-output=$(HOME="$home" PATH="$stubs:$PATH" \
+output=$(HOME="$home" XDG_CACHE_HOME="$tmp/cache" PATH="$stubs:$PATH" \
   OMARCHY_WALLPAPER_BRANCH_DIR=/custom/art bash "$plugin/bin/list.sh")
 [[ $(jq -r .branchDir <<<"$output") == /custom/art ]] || {
   echo "FAIL: env override" >&2
@@ -93,8 +97,8 @@ output=$(HOME="$home" PATH="$stubs:$PATH" \
 }
 
 # A positional argument (the summon payload) wins over the environment.
-output=$(HOME="$home" PATH="$stubs:$PATH" OMARCHY_WALLPAPER_BRANCH_DIR=/env \
-  bash "$plugin/bin/list.sh" /arg)
+output=$(HOME="$home" XDG_CACHE_HOME="$tmp/cache" PATH="$stubs:$PATH" \
+  OMARCHY_WALLPAPER_BRANCH_DIR=/env bash "$plugin/bin/list.sh" /arg)
 [[ $(jq -r .branchDir <<<"$output") == /arg ]] || {
   echo "FAIL: payload override" >&2
   exit 1
@@ -103,7 +107,8 @@ output=$(HOME="$home" PATH="$stubs:$PATH" OMARCHY_WALLPAPER_BRANCH_DIR=/env \
 # Shell metacharacters in the payload stay literal: no shell is involved.
 rm -f /tmp/opencode/pwned
 malicious='/tmp/$(touch /tmp/opencode/pwned) `id`'
-output=$(HOME="$home" PATH="$stubs:$PATH" bash "$plugin/bin/list.sh" "$malicious")
+output=$(HOME="$home" XDG_CACHE_HOME="$tmp/cache" PATH="$stubs:$PATH" \
+  bash "$plugin/bin/list.sh" "$malicious")
 [[ $(jq -r .branchDir <<<"$output") == "$malicious" ]] || {
   echo "FAIL: payload quoting" >&2
   exit 1
@@ -123,5 +128,24 @@ output=$(run_list)
   exit 1
 }
 rm -f "$linked"
+
+# Duration cache: ffprobe runs once per file until it changes.
+rm -rf "$tmp/cache"; mkdir -p "$tmp/cache"; : > "$FFPROBE_COUNT"
+STUB_BRANCH_ROWS=$original_branch_rows
+run_list >/dev/null
+first=$(wc -l < "$FFPROBE_COUNT")
+run_list >/dev/null
+second=$(wc -l < "$FFPROBE_COUNT")
+[[ $first -ge 1 && $second == "$first" ]] || {
+  echo "FAIL: duration cache miss: $first then $second" >&2
+  exit 1
+}
+touch -d 'next hour' "$home/Pictures/Wallpapers/clip.mp4"
+run_list >/dev/null
+third=$(wc -l < "$FFPROBE_COUNT")
+[[ $third -gt "$second" ]] || {
+  echo "FAIL: stale duration after file change" >&2
+  exit 1
+}
 
 echo "test_list.sh: ok"
