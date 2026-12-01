@@ -8,11 +8,18 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 id=kich.wallpaper-carousel
 target="$HOME/.config/omarchy/plugins/$id"
 
+fail() {
+  echo "uninstall: $*" >&2
+  exit 1
+}
+
 if [[ -f $target/bin/patch_menu.py ]]; then
   python3 "$target/bin/patch_menu.py" uninstall
 fi
 
-if [[ -e $target ]]; then
+if [[ -L $target ]]; then
+  fail "refusing to follow a symlink at $target"
+elif [[ -e $target ]]; then
   omarchy-plugin-disable "$id" >/dev/null 2>&1 || true
   rm -rf -- "$target"
 fi

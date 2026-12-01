@@ -23,7 +23,7 @@ that contains the current wallpaper.
 | `Esc` | Close |
 
 Clicking a card selects it and makes its row active; clicking the selected card applies it.
-Video wallpapers get a `▶ M:SS` badge (duration cached by path and mtime).
+Video wallpapers get a `▶ M:SS` badge (duration cached by path, mtime and size).
 
 ## Install
 
@@ -45,6 +45,21 @@ and restores the original byte-for-byte when the file was otherwise untouched.
 
 The existing `Super+Ctrl+W` and `Super+Ctrl+Space` bindings summon `background`, which
 is one of this entry's aliases, so they open the new carousel automatically.
+
+## Removing
+
+Run the bundled uninstaller from the source checkout. It restores the `Background`
+menu entry (including any edits you made while the plugin was installed), disables the
+plugin and removes the installed copy:
+
+```bash
+./uninstall.sh
+```
+
+Omarchy's generic command is `omarchy plugin remove kich.wallpaper-carousel`
+(add `--yes` to skip the confirmation). It only moves the plugin folder to a timestamped
+backup and **does not restore the menu entry**, so run the bundled uninstaller first
+unless you know the menu patch was never applied.
 
 ### Requirements
 
@@ -90,6 +105,22 @@ but empty row falls back to the other one when that one has wallpapers.
   shell background in sync — exactly the stock apply path.
 - UI text is translated via `Commons.Translations` with `i18n/en.json` and `i18n/ru.json`;
   other locales fall back to English.
+
+## Security and marketplace notes
+
+The install/uninstall scripts modify user configuration and enable/disable an Omarchy
+plugin, so a marketplace scanner will correctly classify this plugin as having an
+**installer** capability and route it to manual maintainer review. There is no network
+access, no secret handling, no privilege-escalation helpers, no service changes, no
+remote builds, and no bundled executable binaries.
+
+Untrusted data is handled defensively: the listing script runs helpers from fixed
+absolute paths under a deadline, caps every subprocess output before buffering it,
+rejects oversized or malformed rows, and keeps its duration cache in a private directory
+with exclusive, atomic, symlink-safe writes. The menu patcher refuses symlinks, bounds
+the file size and writes atomically, and never discards user edits. QML renders all text
+with `Text.PlainText`, bounds every model and string, and calls helpers through argv
+without a shell.
 
 ## Checks
 

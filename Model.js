@@ -12,17 +12,25 @@ function labelForPath(path) {
   })
 }
 
+// Bounds live at ingestion: a malformed or hostile listing must not turn into
+// an unbounded Repeater model or a huge rich-text sink in the shell.
+var MAX_IMAGES = 2000
+var MAX_STRING = 4096
+
 function loadRows(rows) {
   var images = []
-  var seen = {}
+  // A null-prototype map cannot be poisoned by file names such as __proto__.
+  var seen = Object.create(null)
   var lines = String(rows || "").split("\n")
 
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i]
-    if (!line) continue
+    if (!line || line.length > MAX_STRING) continue
+    if (line.indexOf("\r") >= 0 || line.indexOf("\u001b") >= 0) continue
     var columns = line.split("\t")
     var path = columns[0]
-    if (!path) continue
+    var thumb = columns[1] || path
+    if (!path || path.charAt(0) !== "/" || thumb.charAt(0) !== "/") continue
 
     // Like the stock picker: a custom theme dir shadows a stock dir with the
     // same file name, so show one card, not two identical ones.
@@ -32,11 +40,12 @@ function loadRows(rows) {
 
     images.push({
       filePath: path,
-      label: labelForPath(path),
-      thumbnailPath: columns[1] || path,
+      label: labelForPath(path).slice(0, 200),
+      thumbnailPath: thumb,
       isVideo: /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(path),
-      duration: columns[2] || ""
+      duration: (columns[2] || "").slice(0, 32)
     })
+    if (images.length >= MAX_IMAGES) break
   }
 
   return images
@@ -58,9 +67,10 @@ function windowAround(images, index, radius) {
   if (values.length === 0) return []
 
   var center = Math.max(0, Math.min(values.length - 1, Number(index) || 0))
+  var safeRadius = Math.max(0, Math.min(32, Number(radius) || 0))
   var out = []
-  var from = Math.max(0, center - radius)
-  var to = Math.min(values.length, center + radius + 1)
+  var from = Math.max(0, center - safeRadius)
+  var to = Math.min(values.length, center + safeRadius + 1)
 
   for (var i = from; i < to; i++) {
     out.push({ imageIndex: i, relativeIndex: i - center })

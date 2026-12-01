@@ -75,16 +75,20 @@ Item {
   }
 
   function parseOutput(text) {
+    var raw = String(text || "")
+    // Defense in depth: the producer already caps its output, but a collector
+    // must never be trusted to parse an arbitrarily large payload either.
+    if (raw.length > 5242880) raw = ""
     var data = {}
     try {
-      data = JSON.parse(String(text || "")) || {}
+      data = JSON.parse(raw) || {}
     } catch (e) {
       data = {}
     }
 
     mainImages = Model.loadRows(String(data.main || ""))
     branchImages = Model.loadRows(String(data.branch || ""))
-    selectedPath = String(data.selected || "")
+    selectedPath = String(data.selected || "").slice(0, 4096)
 
     // Land on the current wallpaper and, unless the caller picked a row,
     // open on the row that actually contains it.
@@ -110,14 +114,18 @@ Item {
 
   function open(payload) {
     var args = {}
-    if (payload) {
-      try { args = JSON.parse(payload) || {} } catch (e) { args = {} }
+    var raw = String(payload || "")
+    if (raw.length > 8192) raw = ""
+    if (raw) {
+      try { args = JSON.parse(raw) || {} } catch (e) { args = {} }
     }
     // An explicit folder from the caller goes straight through argv: no shell
-    // interpolation, no quoting to get wrong.
-    loader.command = args.branchDir
-      ? ["bash", pluginDir + "/bin/list.sh", String(args.branchDir)]
-      : ["bash", pluginDir + "/bin/list.sh"]
+    // interpolation, no quoting to get wrong. The interpreter is absolute so
+    // PATH cannot choose which code the shell runs.
+    var branchDir = args.branchDir ? String(args.branchDir).slice(0, 4096) : ""
+    loader.command = branchDir
+      ? ["/usr/bin/bash", pluginDir + "/bin/list.sh", branchDir]
+      : ["/usr/bin/bash", pluginDir + "/bin/list.sh"]
     if (args.branch === true) {
       requestedBranch = true
       activeRow = 0
@@ -143,17 +151,19 @@ Item {
 
   Process {
     id: loader
-    command: ["bash", root.pluginDir + "/bin/list.sh"]
+    command: ["/usr/bin/bash", root.pluginDir + "/bin/list.sh"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (root.opened) root.parseOutput(String(text || ""))
+        var output = String(text || "")
+        if (output.length > 5242880) output = ""
+        if (root.opened) root.parseOutput(output)
       }
     }
     stderr: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var message = String(text || "").trim()
+        var message = String(text || "").trim().slice(0, 4096)
         if (message) console.warn("wallpaper-carousel:", message)
       }
     }
@@ -164,7 +174,7 @@ Item {
     stderr: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var message = String(text || "").trim()
+        var message = String(text || "").trim().slice(0, 4096)
         if (message) console.warn("wallpaper-carousel: bg set:", message)
       }
     }

@@ -30,19 +30,22 @@ command -v omarchy-theme-bg-set >/dev/null || fail "omarchy-theme-bg-set is requ
 omarchy-menu-images --help 2>&1 | grep -q -- '--print-rows' ||
   fail "omarchy-menu-images has no --print-rows; this Omarchy version is unsupported"
 
-# Stage a clean copy first, then swap it in. A user-edited branch folder is
-# kept across reinstalls.
-stage="$plugins_dir/.wallpaper-carousel.install.$$"
-rm -rf "$stage"
-trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage"
+# Stage a clean copy in an unpredictable directory first, then swap it in.
+# A user-edited branch folder is kept across reinstalls.
+mkdir -p "$plugins_dir"
+[[ ! -L $plugins_dir && -d $plugins_dir ]] || fail "$plugins_dir is not a real directory"
+[[ ! -L $target ]] || fail "$target is a symlink; refusing to replace it"
+stage=$(mktemp -d "$plugins_dir/.wallpaper-carousel.XXXXXX") || fail "cannot create staging directory"
+[[ ! -L $stage && -d $stage ]] || fail "staging directory is not a real directory"
+trap 'rm -rf -- "$stage"' EXIT
 
 # The branch folder is user data: create it if absent, never replace it.
 mkdir -p "$HOME/Pictures/Wallpapers"
 
 cp -a "$here"/. "$stage"/
-rm -rf "$stage/.git" "$stage/__pycache__" "$stage/tests/__pycache__"
-find "$stage" -name '*.pyc' -delete
+rm -rf -- "$stage/.git"
+find "$stage" -type d -name '__pycache__' -prune -exec rm -rf -- {} +
+find "$stage" -type f -name '*.pyc' -delete
 chmod 755 "$stage/install.sh" "$stage/uninstall.sh" "$stage/check.sh" \
           "$stage/bin/list.sh" "$stage/bin/patch_menu.py" "$stage/tests/test_list.sh"
 

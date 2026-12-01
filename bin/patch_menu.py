@@ -6,16 +6,25 @@ Usage: patch_menu.py install|uninstall
 The menu is JSONC, so a one-line regex cannot safely replace an entry: a value
 may span lines and contain nested braces, strings and comments. The scanner
 below finds the *whole* top-level entry and replaces/removes exactly that range.
+
+File operations refuse symlinks, cap the input size, and replace files by
+atomic rename so a partially written menu can never be observed by the shell.
 """
 
+import errno
+import os
 import pathlib
 import re
+import stat
 import sys
+import tempfile
 
 ID = "kich.wallpaper-carousel"
 HOME = pathlib.Path.home()
 MENU = HOME / ".config/omarchy/extensions/omarchy-menu.jsonc"
 BACKUP = MENU.with_name(".omarchy-menu.jsonc.wallpaper-carousel.bak")
+
+MAX_MENU_BYTES = 1 << 20  # 1 MiB is far beyond any real menu extension
 
 KEY = "appearance.background"
 KEY_RE = re.compile(r'^\s*"' + re.escape(KEY) + r'"\s*:', re.MULTILINE)
@@ -27,6 +36,52 @@ ENTRY_BODY = (
     '"action":"omarchy-shell shell summon ' + ID + ' \'{}\'"}'
 )
 ENTRY = "  " + ENTRY_BODY
+
+
+def fail(message):
+    raise SystemExit("patch_menu: " + message)
+
+
+def open_regular(path, flags):
+    """Open a path only if it is not a symlink; return a file descriptor."""
+    try:
+        return os.open(path, flags | os.O_NOFOLLOW)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            fail("refusing to follow a symlink at " + str(path))
+        raise
+
+
+def read_text(path):
+    """Read a bounded UTF-8 regular file without following a final symlink."""
+    if not path.exists() and not path.is_symlink():
+        return None
+    fd = open_regular(path, os.O_RDONLY)
+    with os.fdopen(fd, "r", encoding="utf-8") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_MENU_BYTES:
+            fail("unexpected file type or oversized file: " + str(path))
+        return handle.read(MAX_MENU_BYTES + 1)
+
+
+def write_text(path, text):
+    """Write atomically through a private temp file; never write via a symlink."""
+    if path.is_symlink():
+        fail("refusing to write through a symlink at " + str(path))
+    directory = path.parent
+    directory.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".omarchy-menu.", suffix=".tmp", dir=directory)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def skip_space_and_comments(text, i):
@@ -145,28 +200,46 @@ def patched_text(text):
     return body + "\n" + ENTRY + ",\n}\n"
 
 
+def create_backup(content):
+    """Create the backup exclusively: never follow or overwrite a planted file."""
+    if BACKUP.is_symlink():
+        fail("refusing to follow a symlink at " + str(BACKUP))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    try:
+        fd = os.open(BACKUP, flags, 0o600)
+    except FileExistsError:
+        return
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+
+def remove(path):
+    if path.is_symlink() or path.exists():
+        path.unlink()
+
+
 def install():
-    if not BACKUP.exists():
-        BACKUP.write_text(MENU.read_text() if MENU.exists() else EMPTY_SENTINEL)
-    MENU.write_text(patched_text(MENU.read_text() if MENU.exists() else BACKUP.read_text()))
+    current = read_text(MENU)
+    create_backup(current if current is not None else EMPTY_SENTINEL)
+    write_text(MENU, patched_text(current if current is not None else read_text(BACKUP)))
 
 
 def uninstall():
-    if not MENU.exists():
-        BACKUP.unlink(missing_ok=True)
+    current = read_text(MENU)
+    if current is None:
+        remove(BACKUP)
         return
 
-    current = MENU.read_text()
-    backup = BACKUP.read_text() if BACKUP.exists() else None
+    backup = read_text(BACKUP)
 
     # Untouched by the user since install: restore byte-for-byte, including
     # the case where there was no extension file at all.
     if backup is not None and current == patched_text(backup):
         if backup == EMPTY_SENTINEL:
-            MENU.unlink()
+            remove(MENU)
         else:
-            MENU.write_text(backup)
-        BACKUP.unlink(missing_ok=True)
+            write_text(MENU, backup)
+        remove(BACKUP)
         return
 
     # The user edited the menu while the plugin was installed: remove only
@@ -175,10 +248,10 @@ def uninstall():
     if entry:
         current = current[:entry["start"]] + current[entry["end"]:]
     if has_entries(current):
-        MENU.write_text(current)
+        write_text(MENU, current)
     else:
-        MENU.unlink()
-    BACKUP.unlink(missing_ok=True)
+        remove(MENU)
+    remove(BACKUP)
 
 
 if __name__ == "__main__":
