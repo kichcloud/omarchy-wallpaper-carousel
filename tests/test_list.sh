@@ -1,0 +1,97 @@
+#!/bin/bash
+# Tests for bin/list.sh: output shape, ~ expansion, env override, video badges.
+
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+home="$tmp/home"
+plugin="$tmp/plugin"
+stubs="$tmp/stubs"
+mkdir -p "$home/.local/state/omarchy/current/theme/backgrounds" \
+         "$home/.config/omarchy/backgrounds/theme" \
+         "$home/Pictures/Wallpapers" "$plugin/bin" "$stubs"
+
+printf 'theme\n' > "$home/.local/state/omarchy/current/theme.name"
+: > "$home/Pictures/Wallpapers/clip.mp4"
+ln -s "$home/Pictures/Wallpapers/clip.mp4" "$home/.local/state/omarchy/current/background"
+
+cp "$here/bin/list.sh" "$plugin/bin/list.sh"
+printf '{"branchDir": "~/Pictures/Wallpapers"}\n' > "$plugin/config.json"
+
+cat > "$stubs/omarchy-menu-images" <<'STUB'
+#!/bin/bash
+case "$*" in
+  *Wallpapers*) printf '%s\n' "$STUB_BRANCH_ROWS" ;;
+  *) printf '%s\n' "$STUB_MAIN_ROWS" ;;
+esac
+STUB
+
+cat > "$stubs/ffprobe" <<'STUB'
+#!/bin/bash
+printf '91.5\n'
+STUB
+chmod 755 "$stubs/omarchy-menu-images" "$stubs/ffprobe"
+
+export STUB_MAIN_ROWS=$'/tmp/stock/01-a.jpg\t/tmp/thumb/a.jpg'
+export STUB_BRANCH_ROWS=$'/home/kich/Pictures/Wallpapers/clip.mp4\t/tmp/thumb/clip.jpg\n/home/kich/Pictures/Wallpapers/01-b.png\t/tmp/thumb/b.jpg'
+
+run_list() {
+  HOME="$home" PATH="$stubs:$PATH" bash "$plugin/bin/list.sh"
+}
+
+field() {
+  printf '%s\n' "$1" | awk -F '\t' -v key="$2" '$1 == key { print $2; exit }'
+}
+
+output=$(run_list)
+
+[[ $(field "$output" branchDir) == "$home/Pictures/Wallpapers" ]] || {
+  echo "FAIL: ~ was not expanded: $(field "$output" branchDir)" >&2
+  exit 1
+}
+
+main_rows=$(field "$output" main | base64 -d)
+branch_rows=$(field "$output" branch | base64 -d)
+selected=$(field "$output" selected)
+
+[[ $main_rows == $'/tmp/stock/01-a.jpg\t/tmp/thumb/a.jpg' ]] || {
+  echo "FAIL: main rows" >&2
+  exit 1
+}
+[[ $selected == "$home/Pictures/Wallpapers/clip.mp4" ]] || {
+  echo "FAIL: selected path" >&2
+  exit 1
+}
+printf '%s\n' "$branch_rows" | grep -q $'/tmp/thumb/clip.jpg\t1:32' || {
+  echo "FAIL: video duration badge missing" >&2
+  exit 1
+}
+printf '%s\n' "$branch_rows" | grep -q '/tmp/thumb/b.jpg' || {
+  echo "FAIL: image row missing" >&2
+  exit 1
+}
+if printf '%s\n' "$branch_rows" | grep -q $'/tmp/thumb/b.jpg\t'; then
+  echo "FAIL: image row should not have a duration column" >&2
+  exit 1
+fi
+
+# Empty branch folder still produces a well-formed empty branch field.
+STUB_BRANCH_ROWS=''
+output=$(run_list)
+[[ -z $(field "$output" branch) ]] || {
+  echo "FAIL: empty branch folder" >&2
+  exit 1
+}
+
+# An explicit environment override wins over config.json.
+output=$(HOME="$home" PATH="$stubs:$PATH" \
+  OMARCHY_WALLPAPER_BRANCH_DIR=/custom/art bash "$plugin/bin/list.sh")
+[[ $(field "$output" branchDir) == /custom/art ]] || {
+  echo "FAIL: env override" >&2
+  exit 1
+}
+
+echo "test_list.sh: ok"

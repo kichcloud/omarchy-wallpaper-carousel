@@ -1,0 +1,75 @@
+#!/bin/bash
+#
+# Collect both carousel rows for the plugin and hand them to QML.
+# Output is three/four tab-separated lines:
+#   branchDir\t<resolved folder>
+#   main\t<base64 rows for the stock wallpapers>
+#   branch\t<base64 rows for the custom folder>
+#   selected\t<current background path>   (optional)
+#
+# Rows use the same format as `omarchy-menu-images --print-rows`, so the shell's
+# thumbnail cache is shared with the stock picker. A third tab-separated column
+# holds a formatted duration for video rows.
+
+set -uo pipefail
+
+# Append "▶ M:SS" to video rows so the carousel can show a duration badge.
+decorate_videos() {
+  local line path seconds duration
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ -n $line ]] || continue
+    path=${line%%$'\t'*}
+
+    if [[ ${path,,} =~ \.(mp4|m4v|mov|webm|mkv|avi)$ ]]; then
+      seconds=$(ffprobe -v error -show_entries format=duration \
+        -of default=nw=1:nk=1 "$path" 2>/dev/null || true)
+      if [[ -n $seconds && $seconds != N/A ]]; then
+        duration=$(awk -v s="$seconds" 'BEGIN {
+          t = int(s + 0.5)
+          h = int(t / 3600); m = int((t % 3600) / 60); sec = t % 60
+          if (h > 0) printf "%d:%02d:%02d", h, m, sec
+          else printf "%d:%02d", m, sec
+        }')
+      else
+        duration="?"
+      fi
+      printf '%s\t%s\n' "$line" "$duration"
+    else
+      printf '%s\n' "$line"
+    fi
+  done
+}
+
+home=${HOME:-/home/kich}
+plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+config_file="$plugin_dir/config.json"
+
+branch_dir=${OMARCHY_WALLPAPER_BRANCH_DIR:-}
+if [[ -z $branch_dir && -f $config_file ]] && command -v jq >/dev/null 2>&1; then
+  branch_dir=$(jq -r '.branchDir // empty' "$config_file" 2>/dev/null || true)
+fi
+[[ -n $branch_dir ]] || branch_dir="$home/Pictures/Wallpapers"
+branch_dir=${branch_dir/#\~/$home}
+
+theme_name=$(cat "$home/.local/state/omarchy/current/theme.name" 2>/dev/null || true)
+
+main_dirs=("$home/.local/state/omarchy/current/theme/backgrounds")
+if [[ -n $theme_name ]]; then
+  main_dirs+=("$home/.config/omarchy/backgrounds/$theme_name")
+fi
+
+selected=$(readlink -f "$home/.local/state/omarchy/current/background" 2>/dev/null || true)
+
+main_rows=$(omarchy-menu-images --print-rows "${main_dirs[@]}" 2>/dev/null || true)
+branch_rows=$(omarchy-menu-images --print-rows "$branch_dir" 2>/dev/null || true)
+
+main_rows=$(printf '%s' "$main_rows" | decorate_videos)
+branch_rows=$(printf '%s' "$branch_rows" | decorate_videos)
+
+printf 'branchDir\t%s\n' "$branch_dir"
+printf 'main\t%s\n' "$(printf '%s' "$main_rows" | base64 -w 0)"
+printf 'branch\t%s\n' "$(printf '%s' "$branch_rows" | base64 -w 0)"
+if [[ -n $selected ]]; then
+  printf 'selected\t%s\n' "$selected"
+fi

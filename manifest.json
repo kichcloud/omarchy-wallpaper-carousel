@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "kich.wallpaper-carousel",
+  "name": "Wallpaper Carousel",
+  "version": "1.0.0",
+  "author": "kichcloud",
+  "license": "MIT",
+  "description": "Omarchy wallpaper carousel with an upward branch for wallpapers from a custom folder",
+  "kinds": [
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Carousel.qml"
+  }
+}

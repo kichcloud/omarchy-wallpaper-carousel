@@ -1,0 +1,9 @@
+{
+  "branch": "My wallpapers",
+  "stock": "Stock wallpapers",
+  "hint": "%1   ↑/↓ row   ←/→ pick   Enter apply   Esc close",
+  "emptyBranch": "No wallpapers in this folder",
+  "emptyStock": "No wallpapers found",
+  "loading": "Loading wallpapers…",
+  "video": "▶ %1"
+}
