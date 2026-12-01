@@ -8,7 +8,8 @@ the branch above holds wallpapers from your own folder — by default
 
 Pressing `Up` brings the branch into the vertical centre of the screen and slides the
 stock carousel down; `Down` brings the stock carousel back to the centre. The inactive
-row stays visible as a dimmed strip at the top or bottom.
+row stays visible as a dimmed strip at the top or bottom. The picker opens on the row
+that contains the current wallpaper.
 
 ## Controls
 
@@ -22,9 +23,7 @@ row stays visible as a dimmed strip at the top or bottom.
 | `Esc` | Close |
 
 Clicking a card selects it and makes its row active; clicking the selected card applies it.
-The picker opens on the row that contains the current wallpaper, unless the caller
-explicitly asks for a row. Video wallpapers get a `▶ M:SS` badge. UI text is translated
-through `i18n/en.json` and `i18n/ru.json` (Omarchy's locale setting is respected).
+Video wallpapers get a `▶ M:SS` badge (duration cached by path and mtime).
 
 ## Install
 
@@ -32,13 +31,30 @@ through `i18n/en.json` and `i18n/ru.json` (Omarchy's locale setting is respected
 ./install.sh
 ```
 
-The installer copies the plugin into `~/.config/omarchy/plugins/kich.wallpaper-carousel`,
-enables it, and replaces the `appearance.background` menu action in
-`~/.config/omarchy/extensions/omarchy-menu.jsonc`. A backup of that file is kept
-alongside it, so `./uninstall.sh` restores the stock picker.
+The installer first checks that this Omarchy exposes the interfaces the plugin needs
+(`omarchy-menu-images --print-rows`, `omarchy-theme-bg-set`, plugin CLI). On an
+incompatible version it fails with a clear message instead of installing a picker that
+silently shows no wallpapers.
 
-The existing `Super+Ctrl+W` and `Super+Ctrl+Space` bindings call the `background`
-menu row, so they open the new carousel automatically.
+It then copies the plugin into `~/.config/omarchy/plugins/kich.wallpaper-carousel`,
+enables it, and replaces the `appearance.background` menu action in
+`~/.config/omarchy/extensions/omarchy-menu.jsonc`. The menu entry's label is intentionally
+not overridden, so it stays localized. A backup of that file is kept alongside it;
+`./uninstall.sh` removes only our entry (preserving any edits you made while installed)
+and restores the original byte-for-byte when the file was otherwise untouched.
+
+The existing `Super+Ctrl+W` and `Super+Ctrl+Space` bindings summon `background`, which
+is one of this entry's aliases, so they open the new carousel automatically.
+
+### Requirements
+
+All of these are already present on a stock Omarchy installation:
+
+- `jq` — hard dependency of the `omarchy` package; the listing script emits JSON.
+- `python3` — comes with `flea`, Omarchy's file manager; used only by the menu patcher.
+- `omarchy-menu-images`, `omarchy-theme-bg-set`, `omarchy-shell`, plugin CLI.
+- `ffprobe` (from `ffmpeg`) — optional; without it video badges read `▶ ?`.
+- `ffmpegthumbnailer` — optional; without it the stock picker itself hides videos.
 
 ## Configuration
 
@@ -48,9 +64,8 @@ Edit `config.json` in the installed plugin folder (it is preserved on reinstall)
 { "branchDir": "~/Pictures/Wallpapers" }
 ```
 
-`~` is expanded. An optional `OMARCHY_WALLPAPER_BRANCH_DIR` environment variable
-overrides it, and a caller can pass `{"branchDir": "/some/path"}` in the summon
-payload.
+`~` is expanded. Precedence for the folder is: summon payload argument →
+`OMARCHY_WALLPAPER_BRANCH_DIR` environment variable → `config.json` → default.
 
 ## Direct invocation
 
@@ -59,10 +74,22 @@ omarchy-shell shell summon kich.wallpaper-carousel '{}'
 omarchy-shell shell summon kich.wallpaper-carousel '{"branch":true,"branchDir":"/path"}'
 ```
 
-Rows and thumbnails come from `omarchy-menu-images --print-rows`, so the cache is
-shared with Omarchy's stock image picker. Video durations are read with `ffprobe`.
-Applying a wallpaper calls `omarchy-theme-bg-set`, which keeps the symlink and live
-shell background in sync.
+`branch` forces a row; omit it to follow the current wallpaper. An explicitly forced
+but empty row falls back to the other one when that one has wallpapers.
+
+## How it works
+
+- Rows and thumbnails come from `omarchy-menu-images --print-rows`, so the cache is
+  shared with Omarchy's stock image picker. The listing script prints one JSON object;
+  QML parses it with `JSON.parse` (no deprecated `Qt.atob`).
+- The current wallpaper is resolved the same way the stock picker resolves `--selected`
+  (`find -L … -samefile`), and rows are deduplicated by file name, matching stock.
+- Only the cards near the selection are rendered; the radius follows the display width
+  using the stock formula. Preview images decode at the expanded card's physical size.
+- Applying a wallpaper calls `omarchy-theme-bg-set`, which keeps the symlink and live
+  shell background in sync — exactly the stock apply path.
+- UI text is translated via `Commons.Translations` with `i18n/en.json` and `i18n/ru.json`;
+  other locales fall back to English.
 
 ## Checks
 
@@ -70,6 +97,7 @@ shell background in sync.
 ./check.sh
 ```
 
-Runs `omarchy-plugin-validate`, shell/Python syntax checks, and the tests in `tests/`
-(list output shape, `~` expansion, env override, video badges; menu-patch idempotency
-and uninstall restore). MIT licensed — see `LICENSE`.
+Runs the interface smoke-checks, `omarchy-plugin-validate`, shell/Python syntax checks,
+and the tests in `tests/` (menu patching and idempotency, JSON shape, `~` expansion,
+precedence, injection safety, symlink resolution, video badges and their cache, row
+parsing and windowing). MIT licensed — see `LICENSE`.

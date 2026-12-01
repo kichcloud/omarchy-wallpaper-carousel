@@ -41,7 +41,7 @@ class PatchMenuTest(unittest.TestCase):
     def assert_patched(self, menu):
         data = parse_jsonc(menu.read_text())
         self.assertIn("appearance.background", data)
-        self.assertEqual(data["appearance.background"]["label"], "Фон")
+        self.assertNotIn("label", data["appearance.background"], "label must come from the locale catalog")
         self.assertIn("summon kich.wallpaper-carousel", data["appearance.background"]["action"])
         self.assertEqual(data["appearance.background"]["aliases"], ["background", "wallpaper"])
         return data

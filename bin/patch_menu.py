@@ -19,8 +19,10 @@ BACKUP = MENU.with_name(".omarchy-menu.jsonc.wallpaper-carousel.bak")
 
 KEY = "appearance.background"
 KEY_RE = re.compile(r'^\s*"' + re.escape(KEY) + r'"\s*:', re.MULTILINE)
+# No `label`: the stock i18n catalog already provides a localized one and
+# extension entries keep fields they do not override.
 ENTRY_BODY = (
-    '"' + KEY + '": {"icon":"\uf03e","label":"Фон",'
+    '"' + KEY + '": {"icon":"\uf03e",'
     '"aliases":["background","wallpaper"],'
     '"action":"omarchy-shell shell summon ' + ID + ' \'{}\'"}'
 )
