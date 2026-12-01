@@ -267,35 +267,42 @@ Item {
         Component.onCompleted: forceActiveFocus()
       }
 
-      // Row 0 is the branch, row 1 is the stock carousel. Both delegates read
-      // their mutable state from root bindings, so a Repeater stays reactive.
+      // Row 0 is the branch, row 1 is the stock carousel. A ListModel role is
+      // injected before bindings are evaluated (unlike `index` in this Qt
+      // build), and the delegates still read their mutable state from root.
+      ListModel {
+        id: stripRows
+        ListElement { row: 0 }
+        ListElement { row: 1 }
+      }
+
       Repeater {
-        model: [0, 1]
+        model: stripRows
 
         CarouselStrip {
-          readonly property int stripRow: modelData
+          required property int row
 
           anchors.horizontalCenter: parent.horizontalCenter
-          y: stripRow === root.activeRow ? card.centeredY
-                                         : (stripRow === 0 ? card.branchIdleY : card.mainIdleY)
+          y: row === root.activeRow ? card.centeredY
+                                    : (row === 0 ? card.branchIdleY : card.mainIdleY)
           width: parent.width - 80
           height: card.stripHeight
-          z: stripRow === root.activeRow ? 2 : 1
-          images: stripRow === 0 ? root.branchImages : root.mainImages
-          selectedIndex: stripRow === 0 ? root.branchIndex : root.mainIndex
-          active: stripRow === root.activeRow
+          z: row === root.activeRow ? 2 : 1
+          images: row === 0 ? root.branchImages : root.mainImages
+          selectedIndex: row === 0 ? root.branchIndex : root.mainIndex
+          active: row === root.activeRow
           dimColor: root.dimColor
           foreground: root.foreground
           selectedBorder: root.selectedBorder
           unselectedBorder: root.unselectedBorder
-          emptyText: stripRow === 0 ? strings.t("emptyBranch") : strings.t("emptyStock")
+          emptyText: row === 0 ? strings.t("emptyBranch") : strings.t("emptyStock")
           videoFormat: strings.t("video")
           previewRadius: card.previewRadius
 
           onCardClicked: function(index, alreadySelected) {
-            root.setActiveRow(stripRow)
+            root.setActiveRow(row)
             if (alreadySelected) root.applySelected()
-            else if (stripRow === 0) root.branchIndex = index
+            else if (row === 0) root.branchIndex = index
             else root.mainIndex = index
           }
         }
