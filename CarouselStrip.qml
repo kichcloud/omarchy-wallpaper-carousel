@@ -129,7 +129,6 @@ Item {
             // instead of holding a full 5K original in memory for every slice.
             sourceSize.width: Math.ceil(strip.mainWidth * Screen.devicePixelRatio)
             sourceSize.height: Math.ceil(strip.mainHeight * Screen.devicePixelRatio)
-            priority: item.selected ? Image.HighPriority : Image.NormalPriority
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
