@@ -14,7 +14,7 @@ omarchy-menu-images --help 2>&1 | grep -q -- '--print-rows' || {
 
 omarchy-plugin-validate "$here"
 bash -n "$here/bin/list.sh"
-python3 -m py_compile "$here/bin/patch_menu.py"
+python3 -m py_compile "$here/bin/menu_hook.py"
 "$here/tests/test_list.sh"
 python3 -m unittest discover -s "$here/tests" -p 'test_*.py' -v
 if command -v node >/dev/null; then

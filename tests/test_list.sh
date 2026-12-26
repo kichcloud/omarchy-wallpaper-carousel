@@ -107,16 +107,36 @@ output=$(HOME="$home" XDG_CACHE_HOME="$tmp/cache" OMARCHY_PATH="$fake_omarchy" \
   exit 1
 }
 
+# The user config lives outside the plugin folder: editing it must not touch
+# (or be lost from) the git checkout that `omarchy plugin update` merges.
+mkdir -p "$home/.config/omarchy"
+printf '{"branchDir": "~/Art"}\n' > "$home/.config/omarchy/wallpaper-carousel.json"
+output=$(run_list)
+[[ $(jq -r .branchDir <<<"$output") == "$home/Art" ]] || {
+  echo "FAIL: user config override" >&2
+  exit 1
+}
+rm -f "$home/.config/omarchy/wallpaper-carousel.json"
+
+# A custom but missing branch folder is an empty row, not a failed request.
+output=$(HOME="$home" XDG_CACHE_HOME="$tmp/cache" OMARCHY_PATH="$fake_omarchy" \
+  bash "$plugin/bin/list.sh" /does/not/exist)
+[[ -z $(jq -r .branch <<<"$output") ]] || {
+  echo "FAIL: missing branch folder" >&2
+  exit 1
+}
+
 # Shell metacharacters in the payload stay literal: no shell is involved.
-rm -f /tmp/opencode/pwned
-malicious='/tmp/$(touch /tmp/opencode/pwned) `id`'
+pwned="$tmp/pwned"
+rm -f "$pwned"
+malicious="$tmp/\$(touch $pwned) \`id\`"
 output=$(HOME="$home" XDG_CACHE_HOME="$tmp/cache" OMARCHY_PATH="$fake_omarchy" \
   bash "$plugin/bin/list.sh" "$malicious")
 [[ $(jq -r .branchDir <<<"$output") == "$malicious" ]] || {
   echo "FAIL: payload quoting" >&2
   exit 1
 }
-[[ ! -e /tmp/opencode/pwned ]] || {
+[[ ! -e $pwned ]] || {
   echo "FAIL: payload executed a command" >&2
   exit 1
 }

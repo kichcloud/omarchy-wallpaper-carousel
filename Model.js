@@ -14,7 +14,9 @@ function labelForPath(path) {
 
 // Bounds live at ingestion: a malformed or hostile listing must not turn into
 // an unbounded Repeater model or a huge rich-text sink in the shell.
-var MAX_IMAGES = 2000
+// Matches list.sh's per-row ceiling so a large but valid folder is not
+// silently truncated here.
+var MAX_IMAGES = 4096
 var MAX_STRING = 4096
 
 function loadRows(rows) {

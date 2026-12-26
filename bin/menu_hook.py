@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Wire the wallpaper carousel into the Omarchy menu without losing user JSONC.
+"""Make the wallpaper carousel the Background action without losing user JSONC.
 
-Usage: patch_menu.py install|uninstall
+Usage: menu_hook.py install|uninstall
+
+The plugin's keep-loaded overlay calls `install` when it is mounted and
+`uninstall` when it is destroyed (disable, remove, or shell shutdown). That is
+what makes `omarchy plugin add` / `omarchy plugin remove` enough: no separate
+installer script, no manual menu editing.
 
 The menu is JSONC, so a one-line regex cannot safely replace an entry: a value
 may span lines and contain nested braces, strings and comments. The scanner
@@ -9,9 +14,12 @@ below finds the *whole* top-level entry and replaces/removes exactly that range.
 
 File operations refuse symlinks, cap the input size, and replace files by
 atomic rename so a partially written menu can never be observed by the shell.
+A private copy of this script is published under ~/.local/state so the cleanup
+still works after `omarchy plugin remove` has deleted the plugin folder.
 """
 
 import errno
+import json
 import os
 import pathlib
 import re
@@ -23,23 +31,37 @@ ID = "io.github.kichcloud.wallpaper-carousel"
 HOME = pathlib.Path.home()
 MENU = HOME / ".config/omarchy/extensions/omarchy-menu.jsonc"
 BACKUP = MENU.with_name(".omarchy-menu.jsonc.wallpaper-carousel.bak")
+STATE_DIR = HOME / ".local/state/omarchy/wallpaper-carousel"
+STATE_SCRIPT = STATE_DIR / "menu_hook.py"
 
 MAX_MENU_BYTES = 1 << 20  # 1 MiB is far beyond any real menu extension
+MAX_SCRIPT_BYTES = 1 << 20
 
 KEY = "appearance.background"
 KEY_RE = re.compile(r'^\s*"' + re.escape(KEY) + r'"\s*:', re.MULTILINE)
+
 # No `label`: the stock i18n catalog already provides a localized one and
-# extension entries keep fields they do not override.
-ENTRY_BODY = (
-    '"' + KEY + '": {"icon":"\uf03e",'
-    '"aliases":["background","wallpaper"],'
-    '"action":"omarchy-shell shell summon ' + ID + ' \'{}\'"}'
+# extension entries keep fields they do not override. The trailing fallback
+# keeps the row useful even if a stale entry survives a shell crash: when our
+# plugin is not summonable, the stock background picker is used instead.
+ACTION = (
+    "__wc=$(omarchy-shell shell summon " + ID + " '{}'); "
+    '[[ $__wc == ok ]] || omarchy-shell shell summon omarchy.image-picker '
+    + json.dumps('{"source":"backgrounds"}')
 )
-ENTRY = "  " + ENTRY_BODY
+ENTRY = "  " + json.dumps(KEY, ensure_ascii=False) + ":" + json.dumps(
+    {
+        "icon": "\uf03e",
+        "aliases": ["background", "wallpaper"],
+        "action": ACTION,
+    },
+    ensure_ascii=False,
+    separators=(",", ":"),
+)
 
 
 def fail(message):
-    raise SystemExit("patch_menu: " + message)
+    raise SystemExit("menu_hook: " + message)
 
 
 def open_regular(path, flags):
@@ -213,12 +235,60 @@ def create_backup(content):
         handle.write(content)
 
 
+def publish_state_copy():
+    """Keep a private cleanup copy after the plugin folder has been removed."""
+    if STATE_SCRIPT.is_symlink():
+        fail("refusing to follow a symlink at " + str(STATE_SCRIPT))
+    source = pathlib.Path(__file__).resolve()
+    if source == STATE_SCRIPT.resolve():
+        return
+    fd = open_regular(source, os.O_RDONLY)
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_SCRIPT_BYTES:
+            fail("unexpected plugin script file")
+        data = handle.read(MAX_SCRIPT_BYTES + 1)
+    if len(data) > MAX_SCRIPT_BYTES:
+        fail("plugin script is too large")
+
+    STATE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(STATE_DIR, 0o700)
+    if STATE_DIR.is_symlink() or not STATE_DIR.is_dir():
+        fail("unexpected state directory: " + str(STATE_DIR))
+    fd, temporary = tempfile.mkstemp(prefix=".menu_hook.", dir=STATE_DIR)
+    try:
+        os.fchmod(fd, 0o700)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.replace(temporary, STATE_SCRIPT)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def drop_state_copy():
+    """Best-effort removal of the private cleanup copy."""
+    if STATE_SCRIPT.is_symlink() or STATE_SCRIPT.exists():
+        try:
+            STATE_SCRIPT.unlink()
+        except OSError:
+            pass
+    try:
+        STATE_DIR.rmdir()
+    except OSError:
+        pass
+
+
 def remove(path):
     if path.is_symlink() or path.exists():
         path.unlink()
 
 
 def install():
+    publish_state_copy()
     current = read_text(MENU)
     create_backup(current if current is not None else EMPTY_SENTINEL)
     write_text(MENU, patched_text(current if current is not None else read_text(BACKUP)))
@@ -228,6 +298,7 @@ def uninstall():
     current = read_text(MENU)
     if current is None:
         remove(BACKUP)
+        drop_state_copy()
         return
 
     backup = read_text(BACKUP)
@@ -240,6 +311,7 @@ def uninstall():
         else:
             write_text(MENU, backup)
         remove(BACKUP)
+        drop_state_copy()
         return
 
     # The user edited the menu while the plugin was installed: remove only
@@ -252,6 +324,7 @@ def uninstall():
     else:
         remove(MENU)
     remove(BACKUP)
+    drop_state_copy()
 
 
 if __name__ == "__main__":
@@ -261,4 +334,4 @@ if __name__ == "__main__":
     elif command == "uninstall":
         uninstall()
     else:
-        raise SystemExit("usage: patch_menu.py install|uninstall")
+        raise SystemExit("usage: menu_hook.py install|uninstall")

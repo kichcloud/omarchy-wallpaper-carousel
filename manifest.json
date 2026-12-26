@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.kichcloud.wallpaper-carousel",
   "name": "Wallpaper Carousel",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "author": "kichcloud",
   "license": "MIT",
-  "description": "Omarchy wallpaper carousel with an upward branch for wallpapers from a custom folder",
+  "description": "Two-row wallpaper picker with an upward branch for wallpapers from a custom folder; registers itself as the Background action while enabled",
   "kinds": [
     "overlay"
   ],

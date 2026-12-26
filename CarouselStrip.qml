@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
+import qs.Commons
 import "Model.js" as Model
 
 // One full-size carousel row. The branch and the stock row are identical;
@@ -28,7 +29,8 @@ Item {
 
   signal cardClicked(int index, bool alreadySelected)
 
-  Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+  // Row changes are a single keystroke repeated often: snap between rows
+  // rather than animating the switch.
 
   Item {
     id: track
@@ -78,8 +80,12 @@ Item {
         z: selected ? 100 : 50 - Math.min(Math.abs(relativeIndex), 20)
         opacity: strip.active ? (selected ? 1 : 0.9) : (selected ? 0.72 : 0.38)
 
-        Behavior on x { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: 140 } }
+        Behavior on x {
+          NumberAnimation { duration: Style.duration(170); easing.type: Easing.OutCubic }
+        }
+        Behavior on opacity {
+          NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+        }
 
         readonly property real skAbs: Math.abs(strip.skew)
         readonly property real topLeft: strip.skew >= 0 ? skAbs : 0

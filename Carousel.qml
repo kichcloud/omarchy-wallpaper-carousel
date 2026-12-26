@@ -17,6 +17,7 @@ Item {
 
   // Injected by the shell's plugin loader.
   property var manifest: null
+  property var shell: null
 
   readonly property string pluginDir: {
     if (manifest && manifest.__sourceDir)
@@ -69,10 +70,44 @@ Item {
   function applySelected() {
     var path = currentPath()
     if (!path) return
-    applyProc.command = ["omarchy-theme-bg-set", path]
+    applyProc.command = ["/usr/bin/omarchy-theme-bg-set", path]
     applyProc.running = true
-    root.opened = false
+    root.dismiss()
   }
+
+  function pluginId() {
+    return (root.manifest && root.manifest.id) || "io.github.kichcloud.wallpaper-carousel"
+  }
+
+  // close() is the host lifecycle hook (shell.hide calls it). dismiss() is for
+  // closures that start here; it also clears the shell's open state so a later
+  // toggle opens the picker instead of hiding an already-closed one.
+  function dismiss() {
+    root.opened = false
+    if (root.shell && typeof root.shell.hide === "function")
+      root.shell.hide(root.pluginId())
+  }
+
+  // The plugin is keepLoaded, so mounting it while enabled is enough to wire
+  // the Background action into the menu. There is no separate installer: this
+  // runs on shell start and after `omarchy plugin add --enable`.
+  function installMenuHook() {
+    if (!root.pluginDir) return
+    Util.execArgv(["/usr/bin/python3", root.pluginDir + "/bin/menu_hook.py", "install"])
+    Util.execArgv(["/usr/bin/bash", "-lc", "omarchy-shell -q omarchy.menu refresh"])
+  }
+
+  // The private copy under ~/.local/state survives until here, after the
+  // plugin folder itself has gone away during `omarchy plugin remove`.
+  function removeMenuHook() {
+    Util.execArgv(["/usr/bin/bash", "-lc",
+      'python3 "$HOME/.local/state/omarchy/wallpaper-carousel/menu_hook.py" uninstall 2>/dev/null; '
+      + 'rm -rf -- "$HOME/.local/state/omarchy/wallpaper-carousel"; '
+      + 'omarchy-shell -q omarchy.menu refresh'])
+  }
+
+  Component.onCompleted: Qt.callLater(root.installMenuHook)
+  Component.onDestruction: root.removeMenuHook()
 
   function parseOutput(text) {
     var raw = String(text || "")
@@ -190,7 +225,7 @@ Item {
     MouseArea {
       anchors.fill: parent
       enabled: root.opened && root.rowsReady
-      onClicked: root.close()
+      onClicked: root.dismiss()
     }
 
     Item {
@@ -211,7 +246,9 @@ Item {
       readonly property int previewRadius: Math.max(1, Math.min(16,
         Math.ceil((panel.width - 768) / (2 * (108 - 30))) + 1))
 
-      Behavior on opacity { NumberAnimation { duration: 120 } }
+      Behavior on opacity {
+        NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+      }
 
       MouseArea { anchors.fill: parent; onClicked: {} }
 
@@ -223,7 +260,7 @@ Item {
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
           if (event.key === Qt.Key_Escape) {
-            root.close()
+            root.dismiss()
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.setActiveRow(0)

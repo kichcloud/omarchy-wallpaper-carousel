@@ -204,9 +204,15 @@ cache_dir=${XDG_CACHE_HOME:-$home/.cache}/omarchy-wallpaper-carousel
 duration_cache="$cache_dir/durations.tsv"
 
 plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-config_file="$plugin_dir/config.json"
+# The user config lives outside the plugin folder so `omarchy plugin update`
+# (a fast-forward git merge) never fails on local changes. The bundled file
+# remains as a low-priority fallback for older installs.
+user_config="$home/.config/omarchy/wallpaper-carousel.json"
+config_file="$user_config"
+[[ -f $config_file ]] || config_file="$plugin_dir/config.json"
 
-# Payload argument wins over the environment override, which wins over config.
+# Payload argument wins over the environment override, which wins over the
+# user config, which wins over the bundled default.
 branch_dir=${1:-${OMARCHY_WALLPAPER_BRANCH_DIR:-}}
 if [[ -z $branch_dir ]]; then
   config_raw=$(capture "$MAX_CONFIG_BYTES" "$DD_BIN" if="$config_file" \
@@ -226,6 +232,13 @@ branch_dir=${branch_dir/#\~/$home}
   printf 'branchDir contains a control character\n' >&2
   exit 1
 }
+
+# A standard plugin install never runs a setup script, so create the default
+# branch folder on first use. A custom but missing folder simply yields an
+# empty branch instead of an error.
+if [[ $branch_dir == "$home/Pictures/Wallpapers" && ! -e $branch_dir && ! -L $branch_dir ]]; then
+  "$MKDIR_BIN" -p -- "$branch_dir" 2>/dev/null || true
+fi
 
 theme_file="$home/.local/state/omarchy/current/theme.name"
 theme_name=$(capture "$MAX_NAME_BYTES" "$DD_BIN" if="$theme_file" \
@@ -260,7 +273,11 @@ if [[ ${selected_real:0:1} == / ]]; then
 fi
 
 main_rows=$(capture "$MAX_ROW_BYTES" "$menu_images" --print-rows "${main_dirs[@]}") || main_rows=""
-branch_rows=$(capture "$MAX_ROW_BYTES" "$menu_images" --print-rows "$branch_dir") || branch_rows=""
+if [[ -d $branch_dir && ! -L $branch_dir ]]; then
+  branch_rows=$(capture "$MAX_ROW_BYTES" "$menu_images" --print-rows "$branch_dir") || branch_rows=""
+else
+  branch_rows=""
+fi
 validate_rows main "$main_rows" || exit 1
 validate_rows branch "$branch_rows" || exit 1
 

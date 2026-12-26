@@ -1,4 +1,5 @@
-"""Tests for bin/patch_menu.py: JSONC stays valid and install is idempotent."""
+"""Tests for bin/menu_hook.py: JSONC stays valid, install is idempotent,
+uninstall restores the original, and the private cleanup copy is managed."""
 
 import json
 import os
@@ -10,7 +11,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "bin" / "patch_menu.py"
+SCRIPT = ROOT / "bin" / "menu_hook.py"
 BACKUP_NAME = ".omarchy-menu.jsonc.wallpaper-carousel.bak"
 
 
@@ -20,7 +21,7 @@ def parse_jsonc(text):
     return json.loads(re.sub(r",\s*([}\]])", r"\1", without_comments))
 
 
-class PatchMenuTest(unittest.TestCase):
+class MenuHookTest(unittest.TestCase):
     def run_script(self, home, command):
         env = dict(os.environ, HOME=str(home))
         subprocess.run(
@@ -42,9 +43,14 @@ class PatchMenuTest(unittest.TestCase):
         data = parse_jsonc(menu.read_text())
         self.assertIn("appearance.background", data)
         self.assertNotIn("label", data["appearance.background"], "label must come from the locale catalog")
-        self.assertIn("summon io.github.kichcloud.wallpaper-carousel", data["appearance.background"]["action"])
+        action = data["appearance.background"]["action"]
+        self.assertIn("summon io.github.kichcloud.wallpaper-carousel", action)
+        self.assertIn("omarchy.image-picker", action, "stale entries must fall back to stock")
         self.assertEqual(data["appearance.background"]["aliases"], ["background", "wallpaper"])
         return data
+
+    def state_script(self, home):
+        return home / ".local/state/omarchy/wallpaper-carousel/menu_hook.py"
 
     def test_insert_idempotent_and_restore(self):
         original = '{\n  // keep this comment\n  "about": {"action":"x"}\n}\n'
@@ -55,6 +61,7 @@ class PatchMenuTest(unittest.TestCase):
         data = self.assert_patched(menu)
         self.assertEqual(data["about"]["action"], "x")
         self.assertEqual(parse_jsonc(first)["about"]["action"], "x")
+        self.assertTrue(self.state_script(home).exists(), "cleanup copy must be published")
 
         self.run_script(home, "install")
         self.assertEqual(menu.read_text(), first, "install must be idempotent")
@@ -62,6 +69,7 @@ class PatchMenuTest(unittest.TestCase):
         self.run_script(home, "uninstall")
         self.assertEqual(menu.read_text(), original, "uninstall must restore the original")
         self.assertFalse((menu.parent / BACKUP_NAME).exists())
+        self.assertFalse(self.state_script(home).exists(), "cleanup copy must be removed")
 
     def test_replace_existing_entry(self):
         original = ('{\n  "appearance.background": {"action":"old"},\n'
@@ -139,6 +147,20 @@ class PatchMenuTest(unittest.TestCase):
         self.run_script(home, "uninstall")
         self.assertFalse(menu.exists(), "uninstall must restore the absent file")
         self.assertFalse((extensions / BACKUP_NAME).exists())
+        self.assertFalse(self.state_script(home).exists())
+
+    def test_published_copy_can_uninstall(self):
+        """The copy under ~/.local/state must work after the plugin folder is gone."""
+        original = '{\n  "about": {"action":"x"}\n}\n'
+        home, menu = self.setup_menu(original)
+
+        self.run_script(home, "install")
+        state = self.state_script(home)
+        env = dict(os.environ, HOME=str(home))
+        subprocess.run([sys.executable, str(state), "uninstall"], env=env,
+                       check=True, capture_output=True, text=True)
+        self.assertEqual(menu.read_text(), original)
+        self.assertFalse(state.exists())
 
 
 if __name__ == "__main__":
